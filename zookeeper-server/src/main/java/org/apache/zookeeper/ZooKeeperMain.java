@@ -171,14 +171,31 @@ public class ZooKeeperMain {
                 String opt = it.next();
                 try {
                     if (opt.equals("-server")) {
-                        options.put("server", it.next());
+                        String value = it.next();
+                        if (value == null || value.trim().isEmpty()) {
+                            System.err.println("Error: invalid argument for option " + opt);
+                            return false;
+                        }
+                        options.put("server", value);
                     } else if (opt.equals("-timeout")) {
-                        options.put("timeout", it.next());
+                        String value = it.next();
+                        if (value == null || value.trim().isEmpty()) {
+                            System.err.println("Error: invalid argument for option " + opt);
+                            return false;
+                        }
+                        options.put("timeout", value);
                     } else if (opt.equals("-r")) {
                         options.put("readonly", "true");
                     } else if (opt.equals("-client-configuration")) {
-                        options.put("client-configuration", it.next());
+                        String value = it.next();
+                        if (value == null || value.trim().isEmpty()) {
+                            System.err.println("Error: invalid argument for option " + opt);
+                            return false;
+                        }
+                        options.put("client-configuration", value);
                     } else if (opt.equals("-waitforconnection")) {
+
+                    else if (opt.equals("-waitforconnection")) {
                         options.put("waitforconnection", "true");
                     }
                 } catch (NoSuchElementException e) {
@@ -387,18 +404,76 @@ public class ZooKeeperMain {
         }
 
         boolean watch = false;
-
-        LOG.debug("Processing {}", cmd);
-
-        if (cmd.equals("quit")) {
-            zk.close();
-            ServiceUtils.requestSystemExit(exitCode);
-        } else if (cmd.equals("redo") && args.length >= 2) {
-            Integer i = Integer.decode(args[1]);
-            if (commandCount <= i || i < 0) { // don't allow redoing this redo
-                throw new MalformedCommandException("Command index out of range");
+        } else if (cmd.equals("history")) {
+            int count = 10;
+            String filter = null;
+            boolean reverse = false;
+            if (args.length >= 2) {
+                if (args[1] != null && !args[1].isEmpty()) {
+                    if (args[1].matches("\\d+")) {
+                        count = Integer.parseInt(args[1]);
+                        if (args.length >= 3) {
+                            if (args[2] != null && !args[2].isEmpty()) {
+                                if (args[2].equals("-r")) {
+                                    reverse = true;
+                                } else {
+                                    filter = args[2];
+                                }
+                            }
+                        }
+                    } else if (args[1].equals("-r")) {
+                        reverse = true;
+                        if (args.length >= 3) {
+                            if (args[2] != null && !args[2].isEmpty()) {
+                                filter = args[2];
+                            }
+                        }
+                    } else {
+                        filter = args[1];
+                    }
+                }
             }
-            cl.parseCommand(history.get(i));
+            if (reverse) {
+                for (int i = commandCount; i >= commandCount - count; --i) {
+                    if (i < 0) {
+                        continue;
+                    }
+                    if (filter == null || (history.get(i) != null && history.get(i).contains(filter))) {
+                        if (history.get(i) != null && history.get(i).length() > 80) {
+                            printHistoryEntry(i, history.get(i), true, false, "", "...", 80);
+                        } else {
+                            printHistoryEntry(i, history.get(i), true, false, "", "", 80);
+                        }
+                    }
+                }
+            } else {
+                for (int i = commandCount - count; i <= commandCount; ++i) {
+                    if (i < 0) {
+                        continue;
+                    }
+                    if (filter == null || (history.get(i) != null && history.get(i).contains(filter))) {
+                        if (history.get(i) != null && history.get(i).length() > 80) {
+                            printHistoryEntry(i, history.get(i), true, false, "", "...", 80);
+                        } else {
+                            printHistoryEntry(i, history.get(i), true, false, "", "", 80);
+                        }
+                    }
+                }
+            }
+        } else if (cmd.equals("printwatches")) {
+            if (args.length == 1) {
+                System.out.println("printwatches is " + (printWatches ? "on" : "off"));
+            } else {
+                if (args[1].equals("on") || args[1].equals("true") || args[1].equals("1") || args[1].equals("yes")) {
+                    printWatches = true;
+                } else if (args[1].equals("off") || args[1].equals("false") || args[1].equals("0") || args[1].equals("no")) {
+                    printWatches = false;
+                } else {
+                    printWatches = false;
+                    System.err.println("Unknown value " + args[1] + ", printwatches is off");
+                }
+            }
+
             if (cl.getCommand().equals("redo")) {
                 throw new MalformedCommandException("No redoing redos");
             }
@@ -440,6 +515,20 @@ public class ZooKeeperMain {
             usage();
         }
         return watch;
+    }
+    private void printHistoryEntry(int index, String entry, boolean showIndex, boolean upperCase, String prefix, String suffix, int maxLen) {
+        String text = entry;
+        if (text != null && text.length() > maxLen) {
+            text = text.substring(0, maxLen);
+        }
+        if (upperCase && text != null) {
+            text = text.toUpperCase();
+        }
+        if (showIndex) {
+            System.out.println(prefix + index + " - " + text + suffix);
+        } else {
+            System.out.println(prefix + text + suffix);
+        }
     }
 
 }
